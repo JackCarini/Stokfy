@@ -58,6 +58,7 @@ small{color:var(--mut);font-size:.75rem}
 <header>
   <h1>🛒 Stokfy</h1>
   <div class="hr">
+    <span id="offBadge" hidden style="border:1px solid var(--warn);color:var(--warn);padding:5px 10px;border-radius:15px;font-size:.8rem;font-weight:bold">📴 Offline</span>
     <button class="sm" id="btnInstalar" hidden onclick="instalar()">⬇️ Instalar</button>
     <button class="sm" onclick="toggleTheme()">🌓 Tema</button>
   </div>
@@ -83,6 +84,13 @@ small{color:var(--mut);font-size:.75rem}
       <div class="ct">🛒 Lista de Compras Atual</div>
       <p class="mut">Marque os itens que pegou. Só os marcados entram na dispensa ao fechar.</p>
       <div class="ig"><input type="text" id="produtoInput" placeholder="Produto (ex: Arroz)"><button class="btn" style="width:auto" onclick="adicionarProduto()">+</button></div>
+      <button class="out" style="width:100%;margin-bottom:12px" onclick="abrirColar()">📋 Colar lista (ex: mensagem do WhatsApp)</button>
+      <div id="colarBox" hidden style="background:var(--bg);padding:10px;border-radius:8px;border:1px solid var(--bd);margin-bottom:12px">
+        <strong style="font-size:.8rem;color:var(--pri)">Colar lista de compras</strong>
+        <textarea id="colarTexto" rows="5" placeholder="Cole a mensagem aqui. Um item por linha, ex:&#10;Precisamos comprar:&#10;Papel higiênico&#10;Macarrão&#10;Sabonete" style="width:100%;margin:8px 0;padding:10px;border:1px solid var(--bd);border-radius:8px;background:var(--inp);color:var(--tx);font-size:.95rem;font-family:inherit"></textarea>
+        <div style="display:flex;gap:8px"><button class="btn" style="flex:1" onclick="detectarColar()">Detectar itens</button><button class="out" style="flex:1" onclick="fecharColar()">Cancelar</button></div>
+        <div id="colarPrev" style="margin-top:10px"></div>
+      </div>
       <div id="lista"></div>
       <div class="total"><span>Total previsto:</span><span id="totalCarrinho">R$ 0,00</span></div>
     </div>
@@ -165,6 +173,7 @@ function migrar(){
 function setorDe(nome){
   const n=norm(nome),has=l=>l.some(k=>n.includes(k));
   if(has(['sabão','detergente','amaciante','limpeza','desinfetante','esponja','papel higiênico','alvejante','multiuso','sanitária']))return'LIMPEZA';
+  if(has(['sabonete','shampoo','condicionador','creme dental','escova de dente','desodorante','absorvente','fralda','cotonete','fio dental','enxaguante','sabonete líquido']))return'HIGIENE PESSOAL';
   if(has(['carne','frango','bife','porco','linguiça','salsicha','bacon','presunto','peixe','alcatra']))return'CARNES';
   if(has(['leite','queijo','nata','requeijão','manteiga','iogurte','margarina','ovos']))return'FRIOS E LATICÍNIOS';
   if(has(['maçã','banana','tomate','batata','cebola','alface','cenoura','fruta','verdura','alho','limão']))return'HORTIFRUTI';
@@ -220,6 +229,52 @@ function adicionarProduto(){
   if(!nome)return;
   if(!novoProduto(nome))alert('Esse item já está na lista.');
   i.value='';sp();renderLista();
+}
+
+/* ---------- colar lista (mensagem / compartilhamento) ---------- */
+function parseLista(txt){
+  const ign=/^(precisamos comprar|lista de compras|lista do mercado|comprar|mercado|falta|precisamos|preciso|comprar:|lista:)\b/i;
+  const vistos=new Set(),out=[];
+  txt.split(/[\n;,]+/).forEach(raw=>{
+    let s=String(raw).trim().replace(/^[^\p{L}\p{N}]+/u,'').replace(/\s+/g,' ').trim();
+    if(!s||s.endsWith(':')||ign.test(s))return;
+    let qtd=1,m=s.match(/^(\d+)\s*x\s+(.+)$/i);
+    if(m){qtd=+m[1];s=m[2].trim()}
+    else if(m=s.match(/^(.+?)\s+x\s*(\d+)$/i)){s=m[1].trim();qtd=+m[2]}
+    else if(m=s.match(/^(.+?)\s*[-–]\s*(\d+)$/)){s=m[1].trim();qtd=+m[2]}
+    if(!s)return;
+    const k=norm(s);
+    if(vistos.has(k))return;
+    vistos.add(k);
+    out.push({nome:s[0].toUpperCase()+s.slice(1),qtd,ja:produtos.some(p=>norm(p.nome)===k)});
+  });
+  return out;
+}
+let _colar=[];
+function abrirColar(){$('colarBox').hidden=false;$('colarTexto').focus()}
+function fecharColar(){$('colarBox').hidden=true;$('colarPrev').innerHTML='';$('colarTexto').value=''}
+function detectarColar(){
+  _colar=parseLista($('colarTexto').value);
+  const c=$('colarPrev');
+  if(!_colar.length){c.innerHTML='<p class="mut">Nenhum item detectado. Cole a lista, um item por linha.</p>';return}
+  c.innerHTML=_colar.map((it,i)=>`<label class="item" style="cursor:pointer"><span class="info"><input type="checkbox" data-i="${i}" ${it.ja?'':'checked'} ${it.ja?'disabled':''}><span style="${it.ja?'opacity:.5':''}">${esc(it.nome)} (${it.qtd}x)${it.ja?' · já na lista':''}</span></span></label>`).join('')+
+  `<button class="btn" style="margin-top:8px" onclick="confirmarColar()">Adicionar selecionados</button>`;
+}
+function confirmarColar(){
+  let add=0;
+  document.querySelectorAll('#colarPrev input[type=checkbox]:checked').forEach(cb=>{
+    const it=_colar[+cb.dataset.i];
+    if(it&&!it.ja&&novoProduto(it.nome,setorDe(it.nome),it.qtd))add++;
+  });
+  sp();renderLista();fecharColar();
+  if(add)alert(`${add} item(ns) adicionado(s) à lista.`);
+  else alert('Nada para adicionar (os itens já estavam na lista).');
+}
+function receberShare(){
+  const q=new URLSearchParams(location.search),t=((q.get('text')||'')+'\n'+(q.get('title')||'')).trim();
+  if(!q.get('text')&&!q.get('title'))return;
+  history.replaceState(null,'',location.pathname);
+  abrirColar();$('colarTexto').value=t;detectarColar();
 }
 const removerProduto=id=>{produtos=produtos.filter(p=>p.id!==id);sp();renderLista()};
 function alterarQtd(id,dl){const p=produtos.find(x=>x.id===id);if(p){p.qtd=Math.max(1,p.qtd+dl);sp();renderLista()}}
@@ -392,13 +447,16 @@ function instalar(){
   if(dp){dp.prompt();dp=null;$('btnInstalar').hidden=true}
   else alert('No iPhone: toque em Compartilhar (□↑) e depois em "Adicionar à Tela de Início".');
 }
-if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('./pwabuilder-sw.js').catch(()=>{}));
 
+function updOnline(){$('offBadge').hidden=navigator.onLine}
+addEventListener('online',updOnline);addEventListener('offline',updOnline);
 window.onload=()=>{
+  updOnline();
   document.body.dataset.theme=localStorage.getItem('stokfy_theme')||'light';
   $('pills').innerHTML=SUG.map(([n,e])=>`<button class="pill" onclick="adicionarSugestao('${n}')">+ ${e} ${n}</button>`).join('');
   if(/iphone|ipad|ipod/i.test(navigator.userAgent)&&!navigator.standalone)$('btnInstalar').hidden=false;
-  migrar();renderTudo();
+  migrar();renderTudo();receberShare();
   setInterval(renderDispensa,6e4);
 };
 </script>

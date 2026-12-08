@@ -1,5 +1,5 @@
-const CACHE_NAME = 'stokfy-cache-v3';
-const urlsToCache = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
+const CACHE_NAME = 'stokfy-cache-v4';
+const urlsToCache = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.jpg'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(urlsToCache)));
