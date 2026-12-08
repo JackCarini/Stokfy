@@ -233,7 +233,7 @@ function adicionarProduto(){
 
 /* ---------- colar lista (mensagem / compartilhamento) ---------- */
 function parseLista(txt){
-  const ign=/^(precisamos comprar|lista de compras|lista do mercado|comprar|mercado|falta|precisamos|preciso|comprar:|lista:)\b/i;
+  const ign=/^(precisa comprar|precisamos comprar|precisa|precisamos|preciso|lista de compras|lista do mercado|comprar|mercado|falta|comprar:|lista:)\b/i;
   const vistos=new Set(),out=[];
   txt.split(/[\n;,]+/).forEach(raw=>{
     let s=String(raw).trim().replace(/^[^\p{L}\p{N}]+/u,'').replace(/\s+/g,' ').trim();
